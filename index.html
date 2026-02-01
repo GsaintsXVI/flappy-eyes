@@ -53,19 +53,19 @@ resizeCanvas();
 /* ======================
    IMAGES
 ====================== */
-const bg = new Image(); bg.src = "assets/bg.png";
-const ground = new Image(); ground.src = "assets/ground.png";
-const birdImg = new Image(); birdImg.src = "assets/bird2.png";
-const pipeTop = new Image(); pipeTop.src = "assets/pipe-top.png";
-const pipeBottom = new Image(); pipeBottom.src = "assets/pipe-bottom.png";
+const bg = new Image(); bg.src = "assets/images/bg.png";
+const ground = new Image(); ground.src = "assets/images/ground.png";
+const birdImg = new Image(); birdImg.src = "assets/images/bird.png";
+const pipeTop = new Image(); pipeTop.src = "assets/images/pipe-top.png";
+const pipeBottom = new Image(); pipeBottom.src = "assets/images/pipe-bottom.png";
 
 /* ======================
    SOUNDS
 ====================== */
 const sfx = {
-  wing: new Audio("assets/wing.mp3"),
-  hit: new Audio("assets/hit.wav"),
-  die: new Audio("assets/die.mp3")
+  wing: new Audio("assets/audio/sfx_wing.wav"),
+  hit: new Audio("assets/audio/sfx_hit.wav"),
+  die: new Audio("assets/audio/sfx_die.wav")
 };
 const pointSoundSrc = "assets/point."; // will create instant Audio for points
 
@@ -211,7 +211,7 @@ let titleY=150, titleDir=1;
 const titleAmplitude=5, titleSpeed=0.15;
 
 const introImg = new Image();
-introImg.src = "assets/intro.png";
+introImg.src = "assets/images/intro.png";
 function drawStartScreen(){
   // Draw full-screen intro image
   if(introImg.complete){
