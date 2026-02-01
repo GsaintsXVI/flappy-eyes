@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Flappy Eyes</title>
+<style>
+  body {
+    margin: 0;
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<script>
+/* ======================
+   BASE RESOLUTION
+====================== */
+const W = 288;
+const H = 512;
+const GROUND_H = 112;
+
+/* ======================
+   CANVAS SETUP
+====================== */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = W;
+canvas.height = H;
+
+function resizeCanvas() {
+  const scaleX = window.innerWidth / W;
+  const scaleY = window.innerHeight / H;
+  let scale = Math.min(scaleY * 0.95, scaleX);
+  scale = Math.min(scale, 4);
+  canvas.style.width = W * scale + "px";
+  canvas.style.height = H * scale + "px";
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+/* ======================
+   IMAGES
+====================== */
+const bg = new Image(); bg.src = "assets/bg.png";
+const ground = new Image(); ground.src = "assets/ground.png";
+const birdImg = new Image(); birdImg.src = "assets/bird2.png";
+const pipeTop = new Image(); pipeTop.src = "assets/pipe-top.png";
+const pipeBottom = new Image(); pipeBottom.src = "assets/pipe-bottom.png";
+
+/* ======================
+   SOUNDS
+====================== */
+const sfx = {
+  wing: new Audio("assets/wing.mp3"),
+  hit: new Audio("assets/hit.wav"),
+  die: new Audio("assets/die.mp3")
+};
+const pointSoundSrc = "assets/point."; // will create instant Audio for points
+
+/* ======================
+   PHYSICS
+====================== */
+const GRAVITY = 0.25;
+const FLAP = -4.6;
+const MAX_DROP_SPEED = 10;
+const PIPE_SPEED = 2;
+const PIPE_GAP = 100;
+
+const ROTATION_UP = -25;
+const ROTATION_DOWN = 90;
+const ROTATION_SPEED = 0.1;
+const HITBOX_SCALE = 0.8;
+
+/* ======================
+   GAME STATE
+====================== */
+let bird, pipes, score, highScore;
+let groundX = 0;
+let state = "READY"; // READY | PLAYING | GAMEOVER
+
+/* ======================
+   RESET GAME
+====================== */
+function resetGame() {
+  bird = {
+    x: 50,
+    y: 200,
+    w: 34,
+    h: 24,
+    v: 0,
+    rot: 0,
+    hitW: 34 * HITBOX_SCALE,
+    hitH: 24 * HITBOX_SCALE
+  };
+  pipes = [];
+  score = 0;
+  groundX = 0;
+  highScore = Number(localStorage.getItem("flappyHighScore")) || 0;
+}
+resetGame();
+
+/* ======================
+   INPUT
+====================== */
+["keydown","mousedown","touchstart"].forEach(evt => document.addEventListener(evt, handleInput));
+function handleInput() {
+  if(state==="READY") state="PLAYING";
+  else if(state==="GAMEOVER") { resetGame(); state="READY"; return; }
+  bird.v = FLAP;
+  bird.rot = ROTATION_UP;
+  sfx.wing.currentTime = 0;
+  sfx.wing.play();
+}
+
+/* ======================
+   PIPES
+====================== */
+function spawnPipe() {
+  const top = Math.random()*150+40;
+  pipes.push({x:W, top, bottom: top+PIPE_GAP, passed:false});
+}
+
+/* ======================
+   BIRD PHYSICS
+====================== */
+function updateBird() {
+  if(state!=="PLAYING" && state!=="GAMEOVER") return;
+
+  bird.v += GRAVITY;
+  if(bird.v>MAX_DROP_SPEED) bird.v=MAX_DROP_SPEED;
+  bird.y += bird.v;
+
+  const targetRot = bird.v<0 ? ROTATION_UP : ROTATION_DOWN;
+  bird.rot += (targetRot - bird.rot)*ROTATION_SPEED;
+
+  if(bird.y<=0) bird.y=0;
+  if(bird.y+bird.h >= H - GROUND_H && state==="PLAYING") {
+    bird.y = H-GROUND_H - bird.h;
+    endGame();
+  }
+}
+
+/* ======================
+   UPDATE PIPES
+====================== */
+function updatePipes() {
+  if(state!=="PLAYING") return;
+
+  pipes.forEach(p=>{
+    p.x -= PIPE_SPEED;
+
+    const bx = bird.x + bird.w/2 - bird.hitW/2;
+    const by = bird.y + bird.h/2 - bird.hitH/2;
+
+    // collision
+    if(bx < p.x+52 && bx+bird.hitW > p.x && (by < p.top || by+bird.hitH > p.bottom)){
+      sfx.hit.play();
+      endGame();
+    }
+
+    // scoring
+    if(!p.passed && bx>p.x+52){
+      p.passed=true;
+      score++;
+      // instant point sound
+      new Audio(pointSoundSrc).play();
+
+      if(score>highScore){
+        highScore=score;
+        localStorage.setItem("flappyHighScore",highScore);
+      }
+    }
+  });
+
+  pipes = pipes.filter(p=>p.x>-52);
+  if(pipes.length===0 || pipes[pipes.length-1].x<140) spawnPipe();
+}
+
+/* ======================
+   GROUND SCROLL
+====================== */
+function updateGround(){
+  if(state==="PLAYING") groundX = (groundX - PIPE_SPEED)%336;
+}
+
+/* ======================
+   GAME OVER
+====================== */
+function endGame(){
+  if(state==="GAMEOVER") return;
+  state="GAMEOVER";
+  sfx.die.play();
+}
+
+/* ======================
+   START SCREEN ANIMATION
+====================== */
+let titleY=150, titleDir=1;
+const titleAmplitude=5, titleSpeed=0.15;
+
+const introImg = new Image();
+introImg.src = "assets/intro.png";
+function drawStartScreen(){
+  // Draw full-screen intro image
+  if(introImg.complete){
+    ctx.drawImage(introImg, 0, 0, canvas.width, canvas.height);
+  } else {
+    // fallback if image not loaded yet
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Animate title
+  titleY += titleDir * titleSpeed;
+  if(titleY > 150 + titleAmplitude || titleY < 150 - titleAmplitude) titleDir *= -1;
+
+	ctx.font = "bold 40px Arial";
+	ctx.textAlign = "center";
+	ctx.lineWidth = 5;              // thickness of outline
+	ctx.strokeStyle = "#000";       // black outline
+	ctx.strokeText("FLAPPY EYES", canvas.width / 2, titleY);  // draw outline first
+	ctx.fillStyle = "#FFD600";      // fill color
+	ctx.fillText("FLAPPY EYES", canvas.width / 2, titleY);    // draw filled text
+
+
+  // Instructions
+  <!-- ctx.fillStyle = "#FFFFFF"; -->
+  <!-- ctx.font = "16px Arial"; -->
+  <!-- ctx.fillText("CLICK TO START", canvas.width / 2, 260); -->
+  <!-- ctx.fillText("PRESS SPACE / TAP / CLICK", canvas.width / 2, 280); -->
+}
+
+<!-- function drawStartScreen(){ -->
+  <!-- ctx.drawImage(bg,0,0); -->
+  <!-- ctx.drawImage(ground, groundX,H-GROUND_H); -->
+  <!-- ctx.drawImage(ground, groundX+336,H-GROUND_H); -->
+
+  <!-- titleY += titleDir*titleSpeed; -->
+  <!-- if(titleY>150+titleAmplitude || titleY<150-titleAmplitude) titleDir*=-1; -->
+
+  <!-- ctx.fillStyle="#FFD600"; -->
+  <!-- ctx.font="bold 40px Arial"; -->
+  <!-- ctx.textAlign="center"; -->
+  <!-- ctx.fillText("FLAPPY EYES", W/2, titleY); -->
+
+  <!-- ctx.fillStyle="#FFFFFF"; -->
+  <!-- ctx.font="16px Arial"; -->
+  <!-- ctx.fillText("CLICK TO START", W/2, 260); -->
+  <!-- ctx.fillText("PRESS SPACE / TAP / CLICK", W/2, 280); -->
+<!-- } -->
+
+/* ======================
+   DRAW
+====================== */
+function draw(){
+  if(state==="READY"){ drawStartScreen(); return; }
+
+  ctx.drawImage(bg,0,0);
+
+  pipes.forEach(p=>{
+    ctx.drawImage(pipeTop,p.x,p.top-320);
+    ctx.drawImage(pipeBottom,p.x,p.bottom);
+  });
+
+  ctx.drawImage(ground,groundX,H-GROUND_H);
+  ctx.drawImage(ground,groundX+336,H-GROUND_H);
+
+  // bird
+  ctx.save();
+  ctx.translate(bird.x+bird.w/2,bird.y+bird.h/2);
+  ctx.rotate((bird.rot*Math.PI)/180);
+  ctx.drawImage(birdImg,-bird.w/2,-bird.h/2);
+  ctx.restore();
+
+  // score
+  ctx.fillStyle="#fff";
+  ctx.font="24px Arial";
+  ctx.textAlign="center";
+  ctx.fillText(score,W/2,50);
+
+  // high score
+  ctx.font="14px Arial";
+  ctx.textAlign="left";
+  ctx.fillText("HI "+highScore,6,25);
+
+  // game over overlay
+  if(state==="GAMEOVER"){
+    ctx.fillStyle="rgba(0,0,0,0.5)";
+    ctx.fillRect(0,0,W,H);
+
+    ctx.fillStyle="#fff";
+    ctx.font="28px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("GAME OVER", W/2, 240);
+
+    ctx.font="16px Arial";
+    ctx.fillText("CLICK TO RESTART", W/2, 270);
+  }
+}
+
+/* ======================
+   MAIN LOOP
+====================== */
+function loop(){
+  updateBird();
+  updatePipes();
+  updateGround();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+</script>
+</body>
+</html>
